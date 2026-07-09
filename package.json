@@ -1,5 +1,18 @@
 {
-  "dependencies": {
-    "vue": "^2.6.14"
+  "type": "module",
+  "name": "aqua-desk-pet",
+  "version": "0.1.0",
+  "description": "水伴桌宠 - 清透冰水玻璃拟态单页面网页应用",
+  "private": true,
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.2",
+    "autoprefixer": "^10.5.2",
+    "postcss": "^8.5.16",
+    "tailwindcss": "^3.4.17",
+    "vite": "^8.1.4"
   }
 }

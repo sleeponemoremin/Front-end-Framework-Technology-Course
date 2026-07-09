@@ -1,0 +1,433 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* 基础排版与页面底色 */
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply min-h-screen antialiased;
+    font-family: "Noto Sans SC", system-ui, -apple-system, sans-serif;
+  }
+}
+
+/* 玻璃拟态卡片组件 */
+@layer components {
+  .glass-card {
+    @apply relative overflow-hidden rounded-[2rem] border border-white/40 bg-white/25 p-6 shadow-xl backdrop-blur-2xl;
+  }
+
+  /* 卡片顶部高光，增强冰水质感 */
+  .glass-card::before {
+    content: '';
+    @apply pointer-events-none absolute -top-1/2 -left-1/2 h-full w-full -rotate-45 bg-gradient-to-br from-white/50 to-transparent opacity-70;
+  }
+}
+
+/* 桌宠专用样式 */
+#pet {
+  touch-action: none;
+  will-change: transform, left, top;
+}
+
+/* 呼吸动画基准点：以底部为中心缩放 */
+#pet-body {
+  transform-origin: bottom center;
+  transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* 拖拽时暂停呼吸并轻微放大 */
+#pet.dragging #pet-body {
+  animation: none !important;
+  transform: scale(1.08);
+}
+
+/* 眨眼动画：以眼睛自身中心为基准 */
+.eye-group {
+  transform-origin: center;
+  transform-box: fill-box;
+}
+
+/* 瞳孔跟随移动时的平滑过渡 */
+.pupil {
+  transition: transform 0.12s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* ========== 主页喝水打卡面板 ========== */
+
+/* 喝水打卡面板在主页内正常文档流展示 */
+#hydration-panel {
+  position: static;
+}
+
+/* 记录列表自定义滚动条，保持玻璃质感 */
+#records-list::-webkit-scrollbar {
+  width: 4px;
+}
+
+#records-list::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 9999px;
+}
+
+#records-list::-webkit-scrollbar-thumb {
+  background: rgba(128, 222, 234, 0.6);
+  border-radius: 9999px;
+}
+
+#records-list::-webkit-scrollbar-thumb:hover {
+  background: rgba(77, 208, 225, 0.7);
+}
+
+/* 单条记录的小玻璃块 */
+.record-item {
+  @apply flex items-center justify-between rounded-xl bg-white/30 px-3 py-2 text-sm backdrop-blur-sm;
+}
+
+.record-item .record-amount {
+  @apply font-medium text-sky-700;
+}
+
+.record-item .record-time {
+  @apply text-xs text-slate-500;
+}
+
+/* 数字输入框去掉默认上下箭头（Chrome/Safari/Edge） */
+input[type='number']::-webkit-outer-spin-button,
+input[type='number']::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+input[type='number'] {
+  -moz-appearance: textfield;
+}
+
+/* ========== 自定义动画关键帧（统一柔和缓动） ========== */
+
+/* 桌宠喝水动画：弹起后落下，带轻微左右晃动 */
+@keyframes drink {
+  0% {
+    transform: translateY(0) scale(1) rotate(0deg);
+  }
+  25% {
+    transform: translateY(-22px) scale(1.12, 0.95) rotate(-6deg);
+  }
+  50% {
+    transform: translateY(-18px) scale(0.95, 1.08) rotate(5deg);
+  }
+  75% {
+    transform: translateY(4px) scale(1.02, 0.98) rotate(-2deg);
+  }
+  100% {
+    transform: translateY(0) scale(1) rotate(0deg);
+  }
+}
+
+/* 气泡淡入：从下方轻微上浮并放大 */
+@keyframes bubbleIn {
+  0% {
+    opacity: 0;
+    transform: translateX(-50%) translateY(12px) scale(0.85);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(-50%) translateY(-6px) scale(1);
+  }
+}
+
+/* 气泡淡出 */
+@keyframes bubbleOut {
+  0% {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-8px) scale(0.95);
+  }
+}
+
+/* 柱状图柱子生长动画 */
+@keyframes barGrow {
+  0% {
+    transform: scaleY(0);
+  }
+  100% {
+    transform: scaleY(1);
+  }
+}
+
+/* ========== 桌宠气泡提示 ========== */
+#pet-bubble {
+  transition: opacity 0.35s cubic-bezier(0.4, 0, 0.2, 1),
+              transform 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+#pet-bubble.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(-6px);
+  animation: bubbleIn 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+#pet-bubble.hide {
+  animation: bubbleOut 0.35s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+/* ========== 桌宠喝水动画 ========== */
+#pet-body.drink-animation {
+  animation: drink 0.8s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+}
+
+/* ========== 提醒开关 ========== */
+#notification-toggle.on {
+  background-color: rgba(77, 208, 225, 0.6);
+}
+
+#notification-toggle.on span {
+  transform: translateX(20px) !important;
+}
+
+#notification-toggle:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ========== 7天饮水柱状图 ========== */
+#weekly-chart svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.chart-bar {
+  transform-origin: bottom;
+  transform-box: fill-box;
+  transition: fill-opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.chart-bar:hover {
+  fill-opacity: 0.85;
+}
+
+.chart-label {
+  font-size: 11px;
+  fill: #64748b;
+  text-anchor: middle;
+}
+
+.chart-value {
+  font-size: 10px;
+  fill: #0ea5e9;
+  text-anchor: middle;
+  opacity: 0;
+  transition: opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.chart-bar-group:hover .chart-value {
+  opacity: 1;
+}
+
+.chart-grid-line {
+  stroke: rgba(255, 255, 255, 0.5);
+  stroke-dasharray: 4 4;
+}
+
+/* ========== 通用过渡优化：统一柔和缓动 ========== */
+button,
+input {
+  transition-property: color, background-color, border-color, transform, opacity, box-shadow;
+  transition-duration: 250ms;
+  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* 防止按钮聚焦时出现生硬的 outline */
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid rgba(128, 222, 234, 0.6);
+  outline-offset: 2px;
+}
+
+/* ========== 玻璃卡片 hover 微动效：微光上浮 ========== */
+.glass-card {
+  transition: transform 0.35s cubic-bezier(0.4, 0, 0.2, 1),
+              box-shadow 0.35s cubic-bezier(0.4, 0, 0.2, 1),
+              background-color 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.glass-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 20px 40px -15px rgba(0, 150, 200, 0.2);
+}
+
+/* 卡片顶部高光扫过效果 */
+.glass-card::after {
+  content: '';
+  position: absolute;
+  top: -50%;
+  left: -50%;
+  width: 200%;
+  height: 200%;
+  background: linear-gradient(
+    120deg,
+    transparent 30%,
+    rgba(255, 255, 255, 0.25) 50%,
+    transparent 70%
+  );
+  transform: translateX(-100%) rotate(12deg);
+  transition: transform 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+  pointer-events: none;
+  z-index: 5;
+}
+
+.glass-card:hover::after {
+  transform: translateX(100%) rotate(12deg);
+}
+
+/* 按钮 hover 微光上浮 */
+button:not(.no-anim):not(:active) {
+  position: relative;
+  overflow: hidden;
+}
+
+button:not(.no-anim):hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px -8px rgba(0, 150, 200, 0.3);
+}
+
+button:not(.no-anim)::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 60%;
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.35),
+    transparent
+  );
+  transform: skewX(-20deg);
+  transition: left 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+  pointer-events: none;
+}
+
+button:not(.no-anim):hover::after {
+  left: 120%;
+}
+
+/* 桌宠开心状态：整体颜色略微偏粉，呼吸动画加快 */
+#pet.happy #pet-body {
+  animation-duration: 2s;
+}
+
+#happy-face.show {
+  opacity: 1 !important;
+}
+
+#normal-mouth.hide {
+  opacity: 0;
+}
+
+/* 开心时眨眼暂停，用笑眼代替 */
+#pet.happy .eye-group {
+  opacity: 0;
+  transition: opacity 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* 心情变化过渡 */
+#mood-emoji, #mood-text {
+  transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1),
+              opacity 0.4s cubic-bezier(0.4, 0, 0.2, 1),
+              color 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* 皮肤穿搭样式 */
+.skin-btn.active {
+  transform: scale(1.15);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.5);
+  border: 2px solid rgba(255, 255, 255, 0.8);
+}
+
+/* 皮肤切换过渡 */
+#pet-droplet {
+  transition: fill 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* ========== 健康小贴士编辑 ========== */
+.tip-content {
+  transition: background-color 0.2s cubic-bezier(0.4, 0, 0.2, 1),
+              box-shadow 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  border-radius: 0.5rem;
+  padding: 0.15rem 0.35rem;
+}
+
+/* 编辑模式：可编辑状态 */
+#tips-list.editing .tip-content {
+  background-color: rgba(255, 255, 255, 0.4);
+  outline: 2px dashed rgba(128, 222, 234, 0.6);
+  outline-offset: 2px;
+  cursor: text;
+}
+
+#tips-list.editing .tip-content:focus {
+  background-color: rgba(255, 255, 255, 0.6);
+  outline: 2px solid rgba(128, 222, 234, 0.8);
+}
+
+/* ========== 确认弹窗 ========== */
+#confirm-modal.show {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+#confirm-modal.show > .glass-card {
+  transform: scale(1);
+}
+
+/* ========== 移动端自适应 ========== */
+@media (max-width: 768px) {
+  /* 头部字号缩小 */
+  header h1 {
+    font-size: 2.25rem !important;
+  }
+
+  header p {
+    font-size: 0.95rem;
+  }
+
+  /* 主内容区减少间距 */
+  main {
+    padding-top: 1rem !important;
+    padding-bottom: 1rem !important;
+  }
+
+  /* 玻璃卡片缩小内边距 */
+  .glass-card {
+    padding: 1.25rem;
+    border-radius: 1.5rem;
+  }
+
+  /* 环形进度条缩小 */
+  #hydration-panel .h-40 {
+    height: 7rem;
+    width: 7rem;
+  }
+
+  /* 桌宠移动端缩小 */
+  #pet svg {
+    height: 5rem !important;
+    width: 4.5rem !important;
+  }
+}
+
+@media (max-width: 480px) {
+  /* 超小屏幕卡片紧凑布局 */
+  .glass-card {
+    padding: 1rem;
+  }
+}
