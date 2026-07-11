@@ -76,7 +76,7 @@ npm run build
 
 构建产物位于 `dist/` 目录。
 
-## ☁️ 部署到 CloudBase
+##  部署到 CloudBase
 
 ### 1. 安装 CloudBase CLI
 
@@ -108,7 +108,7 @@ tcb service create -p api -f drinkApi
 tcb hosting deploy ./dist
 ```
 
-## 🔌 API 接口文档
+##  API 接口文档
 
 ### 基础地址
 
