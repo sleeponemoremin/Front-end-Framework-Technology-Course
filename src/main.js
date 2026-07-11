@@ -858,11 +858,28 @@
     }
 
     notificationRequestBtn.addEventListener('click', async () => {
-      if (!('Notification' in window)) return;
-      const permission = await Notification.requestPermission();
-      updateNotificationStatus();
-      if (permission === 'granted' && state.hydration.reminder.enabled) {
-        startReminder(state);
+      if (!('Notification' in window)) {
+        notificationStatus.textContent = '当前浏览器不支持桌面通知';
+        return;
+      }
+
+      try {
+        if (Notification.permission === 'denied') {
+          notificationStatus.textContent = '权限被拒绝，请点击浏览器地址栏左侧🔒图标 → 通知 → 改为允许';
+          setTimeout(updateNotificationStatus, 5000);
+          return;
+        }
+
+        notificationStatus.textContent = '正在请求权限...';
+        const permission = await Notification.requestPermission();
+        updateNotificationStatus();
+        if (permission === 'granted' && state.hydration.reminder.enabled) {
+          startReminder(state);
+        }
+      } catch (err) {
+        console.error('通知权限请求失败:', err);
+        notificationStatus.textContent = '权限请求失败，请重试';
+        setTimeout(updateNotificationStatus, 2000);
       }
     });
 

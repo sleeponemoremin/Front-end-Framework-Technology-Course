@@ -1,0 +1,1 @@
+[{"TableName":"drink_record","CommandType":"INSERT","Command":"{\"insert\":\"drink_record\",\"documents\":[{\"duration\":200,\"drinkTime\":{\"$date\":\"2026-07-11T00:00:00.000Z\"},\"remark\":\"初始化测试记录\",\"isFinish\":true}]}"}]

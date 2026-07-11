@@ -1,0 +1,15 @@
+{
+  "version": "2.0",
+  "envId": "drink-pet-d3goitf59add86616",
+  "functionRoot": "./functions",
+  "functions": [
+    {
+      "name": "drinkApi",
+      "runtime": "Nodejs20.19",
+      "handler": "index.main",
+      "timeout": 15,
+      "memorySize": 256,
+      "envVariables": {}
+    }
+  ]
+}

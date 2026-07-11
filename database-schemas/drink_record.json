@@ -1,0 +1,31 @@
+{
+  "collectionName": "drink_record",
+  "description": "喝水记录表",
+  "fields": [
+    {
+      "name": "duration",
+      "type": "Number",
+      "description": "喝水时长/水量",
+      "required": true
+    },
+    {
+      "name": "drinkTime",
+      "type": "Date",
+      "description": "喝水时间",
+      "required": true
+    },
+    {
+      "name": "remark",
+      "type": "String",
+      "description": "备注",
+      "required": false
+    },
+    {
+      "name": "isFinish",
+      "type": "Boolean",
+      "description": "是否完成",
+      "required": true
+    }
+  ],
+  "aclTag": "READWRITE"
+}

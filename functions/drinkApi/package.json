@@ -1,0 +1,9 @@
+{
+  "name": "drinkApi",
+  "version": "1.0.0",
+  "description": "喝水记录API云函数",
+  "main": "index.js",
+  "dependencies": {
+    "@cloudbase/node-sdk": "^2.9.4"
+  }
+}
