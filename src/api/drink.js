@@ -1,115 +1,162 @@
-import cloudbase from '@cloudbase/js-sdk';
+import axios from 'axios';
 
-const app = cloudbase.init({
-  env: 'drink-pet-d3goitf59add86616'
+const API_BASE_URL = 'https://drink-pet-d3goitf59add86616-1452009844.ap-shanghai.app.tcloudbase.com/api';
+
+const STORAGE_KEY_USERID = 'drink_user_id';
+
+const instance = axios.create({
+  baseURL: API_BASE_URL,
+  timeout: 10000
 });
 
-const STORAGE_KEY = 'drink_user_id';
-
-// 生成随机唯一 userId
-function generateUserId() {
-  return 'user_' + Date.now().toString(36) + '_' + Math.random().toString(36).substring(2, 10);
-}
-
-// 获取或创建 userId
-function getUserId() {
-  let userId = localStorage.getItem(STORAGE_KEY);
-  if (!userId) {
-    userId = generateUserId();
-    localStorage.setItem(STORAGE_KEY, userId);
+instance.interceptors.request.use(config => {
+  const userId = localStorage.getItem(STORAGE_KEY_USERID);
+  if (userId) {
+    config.headers['X-User-Id'] = userId;
   }
-  return userId;
+  return config;
+}, error => {
+  return Promise.reject(error);
+});
+
+export function getUserId() {
+  return localStorage.getItem(STORAGE_KEY_USERID);
 }
 
-// 导出 userId 供其他模块使用
-export const userId = getUserId();
+export function setUserId(userId) {
+  localStorage.setItem(STORAGE_KEY_USERID, userId);
+}
 
-// ========== API 封装 ==========
+export function clearUserId() {
+  localStorage.removeItem(STORAGE_KEY_USERID);
+}
+
+export function isLoggedIn() {
+  return !!localStorage.getItem(STORAGE_KEY_USERID);
+}
+
+export async function register(username, password) {
+  try {
+    const response = await instance.post('/register', {
+      username,
+      password
+    });
+    const { code, msg, data } = response.data;
+    if (code === 200) {
+      return { success: true, data, msg };
+    } else {
+      return { success: false, data: null, msg };
+    }
+  } catch (error) {
+    console.error('register error:', error);
+    return { success: false, data: null, msg: error.response?.data?.msg || error.message || '注册失败' };
+  }
+}
+
+export async function login(username, password) {
+  try {
+    const response = await instance.post('/login', {
+      username,
+      password
+    });
+    const { code, msg, data } = response.data;
+    if (code === 200) {
+      if (data?.userId) {
+        setUserId(data.userId);
+      }
+      return { success: true, data, msg };
+    } else {
+      return { success: false, data: null, msg };
+    }
+  } catch (error) {
+    console.error('login error:', error);
+    return { success: false, data: null, msg: error.response?.data?.msg || error.message || '登录失败' };
+  }
+}
 
 export async function addRecord(duration, remark = '') {
   try {
-    const result = await app.callFunction({
-      name: 'drinkApi',
-      data: {
-        action: 'addRecord',
-        userId,
-        duration: Number(duration),
-        remark: String(remark)
-      }
+    const userId = getUserId();
+    if (!userId) {
+      return { success: false, data: null, msg: '请先登录' };
+    }
+    const response = await instance.post('/addRecord', {
+      userId,
+      duration: Number(duration),
+      remark: String(remark)
     });
-    const { code, msg, data } = result.result;
+    const { code, msg, data } = response.data;
     return code === 200 ? { success: true, data, msg } : { success: false, data: null, msg };
   } catch (error) {
     console.error('addRecord error:', error);
-    return { success: false, data: null, msg: error.message || '请求失败' };
+    return { success: false, data: null, msg: error.response?.data?.msg || error.message || '添加记录失败' };
   }
 }
 
 export async function getAllRecord() {
   try {
-    const result = await app.callFunction({
-      name: 'drinkApi',
-      data: {
-        action: 'getAllRecord',
-        userId
-      }
+    const userId = getUserId();
+    if (!userId) {
+      return { success: false, data: null, msg: '请先登录' };
+    }
+    const response = await instance.get('/getAllRecord', {
+      params: { userId }
     });
-    const { code, msg, data } = result.result;
+    const { code, msg, data } = response.data;
     return code === 200 ? { success: true, data, msg } : { success: false, data: null, msg };
   } catch (error) {
     console.error('getAllRecord error:', error);
-    return { success: false, data: null, msg: error.message || '请求失败' };
+    return { success: false, data: null, msg: error.response?.data?.msg || error.message || '查询记录失败' };
   }
 }
 
 export async function getTodayData() {
   try {
-    const result = await app.callFunction({
-      name: 'drinkApi',
-      data: {
-        action: 'getTodayData',
-        userId
-      }
+    const userId = getUserId();
+    if (!userId) {
+      return { success: false, data: null, msg: '请先登录' };
+    }
+    const response = await instance.get('/getTodayData', {
+      params: { userId }
     });
-    const { code, msg, data } = result.result;
+    const { code, msg, data } = response.data;
     return code === 200 ? { success: true, data, msg } : { success: false, data: null, msg };
   } catch (error) {
     console.error('getTodayData error:', error);
-    return { success: false, data: null, msg: error.message || '请求失败' };
-  }
-}
-
-export async function getWeekData() {
-  try {
-    const result = await app.callFunction({
-      name: 'drinkApi',
-      data: {
-        action: 'getWeekData',
-        userId
-      }
-    });
-    const { code, msg, data } = result.result;
-    return code === 200 ? { success: true, data, msg } : { success: false, data: null, msg };
-  } catch (error) {
-    console.error('getWeekData error:', error);
-    return { success: false, data: null, msg: error.message || '请求失败' };
+    return { success: false, data: null, msg: error.response?.data?.msg || error.message || '获取今日数据失败' };
   }
 }
 
 export async function delRecord(id) {
   try {
-    const result = await app.callFunction({
-      name: 'drinkApi',
-      data: {
-        action: 'delRecord',
-        userId,
-        _id: id
-      }
+    const userId = getUserId();
+    if (!userId) {
+      return { success: false, data: null, msg: '请先登录' };
+    }
+    const response = await instance.delete('/delRecord', {
+      params: { _id: id, userId }
     });
-    const { code, msg, data } = result.result;
+    const { code, msg, data } = response.data;
     return code === 200 ? { success: true, data, msg } : { success: false, data: null, msg };
   } catch (error) {
     console.error('delRecord error:', error);
-    return { success: false, data: null, msg: error.message || '请求失败' };
+    return { success: false, data: null, msg: error.response?.data?.msg || error.message || '删除记录失败' };
+  }
+}
+
+export async function getUserInfo() {
+  try {
+    const userId = getUserId();
+    if (!userId) {
+      return { success: false, data: null, msg: '请先登录' };
+    }
+    const response = await instance.get('/getUserInfo', {
+      params: { userId }
+    });
+    const { code, msg, data } = response.data;
+    return code === 200 ? { success: true, data, msg } : { success: false, data: null, msg };
+  } catch (error) {
+    console.error('getUserInfo error:', error);
+    return { success: false, data: null, msg: error.response?.data?.msg || error.message || '获取用户信息失败' };
   }
 }

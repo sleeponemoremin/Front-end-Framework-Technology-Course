@@ -1,4 +1,5 @@
 const cloudbase = require('@cloudbase/node-sdk');
+const bcrypt = require('bcryptjs');
 
 const app = cloudbase.init({
   env: process.env.TCB_ENV || 'drink-pet-d3goitf59add86616'
@@ -6,9 +7,11 @@ const app = cloudbase.init({
 
 const db = app.database();
 const _ = db.command;
-const COLLECTION = 'drink_record';
 
-// ========== 工具函数 ==========
+const USERS_COLLECTION = 'users';
+const RECORD_COLLECTION = 'drink_record';
+const MAX_DAILY_FAVOR = 15;
+const FAVOR_PER_RECORD = 2;
 
 function success(data = null) {
   return { code: 200, msg: 'success', data };
@@ -25,31 +28,94 @@ function formatDate(date) {
   return `${y}-${m}-${d}`;
 }
 
-async function ensureCollection() {
+async function ensureCollection(name) {
   try {
-    await db.createCollection(COLLECTION);
+    await db.createCollection(name);
   } catch (e) {
     // 集合已存在会报错，忽略即可
   }
 }
 
-// 生成数据库查询条件：按 userId 和 时间范围筛选
-function buildUserTimeQuery(userId, startTime, endTime) {
-  const conditions = [{ userId }];
-  if (startTime) conditions.push(_.gte('drinkTime', startTime));
-  if (endTime) conditions.push(_.lte('drinkTime', endTime));
-  return _.and(conditions);
+async function register(req) {
+  try {
+    await ensureCollection(USERS_COLLECTION);
+
+    const { username, password } = req.body;
+
+    if (!username || typeof username !== 'string' || username.trim().length === 0) {
+      return fail('用户名不能为空');
+    }
+    if (!password || typeof password !== 'string' || password.length < 6) {
+      return fail('密码长度不能少于6位');
+    }
+
+    const existing = await db.collection(USERS_COLLECTION)
+      .where({ username: username.trim() })
+      .get();
+
+    if (existing.data.length > 0) {
+      return fail('该用户名已被注册');
+    }
+
+    const hashedPassword = await bcrypt.hash(password, 10);
+    const today = formatDate(new Date());
+
+    const user = {
+      username: username.trim(),
+      password: hashedPassword,
+      favorPoint: 0,
+      lastGainDay: today
+    };
+
+    const result = await db.collection(USERS_COLLECTION).add(user);
+
+    return success({ userId: result.id });
+  } catch (error) {
+    console.error('register error:', error);
+    return fail('注册失败：' + error.message);
+  }
 }
 
-// ========== 接口实现 ==========
+async function login(req) {
+  try {
+    const { username, password } = req.body;
+
+    if (!username || typeof username !== 'string' || username.trim().length === 0) {
+      return fail('用户名不能为空');
+    }
+    if (!password || typeof password !== 'string') {
+      return fail('密码不能为空');
+    }
+
+    const result = await db.collection(USERS_COLLECTION)
+      .where({ username: username.trim() })
+      .get();
+
+    if (result.data.length === 0) {
+      return fail('用户名或密码错误');
+    }
+
+    const user = result.data[0];
+    const match = await bcrypt.compare(password, user.password);
+
+    if (!match) {
+      return fail('用户名或密码错误');
+    }
+
+    return success({ userId: user._id, favorPoint: user.favorPoint });
+  } catch (error) {
+    console.error('login error:', error);
+    return fail('登录失败：' + error.message);
+  }
+}
 
 async function addRecord(req) {
   try {
-    await ensureCollection();
+    await ensureCollection(RECORD_COLLECTION);
+    await ensureCollection(USERS_COLLECTION);
 
     const { duration, remark, userId } = req.body;
 
-    // 参数校验
     if (typeof duration !== 'number' || duration <= 0) {
       return fail('duration必须是大于0的数字');
     }
@@ -57,16 +123,66 @@ async function addRecord(req) {
       return fail('userId不能为空');
     }
 
+    const userResult = await db.collection(USERS_COLLECTION).doc(userId).get();
+    if (userResult.data.length === 0) {
+      return fail('用户不存在');
+    }
+
+    const user = userResult.data[0];
+    const today = formatDate(new Date());
+
+    let todayFavorGain = 0;
+
+    if (user.lastGainDay === today) {
+      const todayRecords = await db.collection(RECORD_COLLECTION)
+        .where({ userId, drinkTime: _.gte(new Date(today)) })
+        .get();
+      const count = todayRecords.data.length;
+      for (let i = 0; i < count && todayFavorGain < MAX_DAILY_FAVOR; i++) {
+        const nextGain = todayFavorGain + FAVOR_PER_RECORD;
+        if (nextGain > MAX_DAILY_FAVOR) {
+          todayFavorGain += 1;
+        } else {
+          todayFavorGain += FAVOR_PER_RECORD;
+        }
+      }
+    }
+
     const record = {
-      userId: userId.trim(),
+      userId,
       duration: Number(duration),
       drinkTime: new Date(),
       remark: typeof remark === 'string' ? remark.trim() : '',
       isFinish: true
     };
 
-    const result = await db.collection(COLLECTION).add(record);
-    return success({ _id: result.id, ...record });
+    await db.collection(RECORD_COLLECTION).add(record);
+
+    let gainedFavor = 0;
+    let newFavorPoint = user.favorPoint;
+    if (todayFavorGain < MAX_DAILY_FAVOR) {
+      if (todayFavorGain + FAVOR_PER_RECORD > MAX_DAILY_FAVOR) {
+        gainedFavor = 1;
+      } else {
+        gainedFavor = FAVOR_PER_RECORD;
+      }
+
+      await db.collection(USERS_COLLECTION).doc(userId).update({
+        favorPoint: _.inc(gainedFavor),
+        lastGainDay: today
+      });
+      newFavorPoint = user.favorPoint + gainedFavor;
+    }
+
+    const newFavorGain = todayFavorGain + gainedFavor;
+
+    return success({
+      record,
+      favorPoint: newFavorPoint,
+      todayFavorGain: newFavorGain,
+      remainFavor: Math.max(0, MAX_DAILY_FAVOR - newFavorGain),
+      gainedFavor
+    });
   } catch (error) {
     console.error('addRecord error:', error);
     return fail('添加记录失败：' + error.message);
@@ -81,8 +197,12 @@ async function getAllRecord(req) {
       return fail('userId不能为空');
     }
 
-    // 只查询该用户的记录，按时间倒序，限制100条
-    const result = await db.collection(COLLECTION)
+    const userResult = await db.collection(USERS_COLLECTION).doc(userId).get();
+    if (userResult.data.length === 0) {
+      return fail('用户不存在');
+    }
+
+    const result = await db.collection(RECORD_COLLECTION)
       .where({ userId })
       .orderBy('drinkTime', 'desc')
       .limit(100)
@@ -103,67 +223,42 @@ async function getTodayData(req) {
       return fail('userId不能为空');
     }
 
-    const now = new Date();
-    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const todayEnd = new Date(todayStart.getTime() + 24 * 60 * 60 * 1000 - 1);
+    const userResult = await db.collection(USERS_COLLECTION).doc(userId).get();
+    if (userResult.data.length === 0) {
+      return fail('用户不存在');
+    }
 
-    // 使用复合查询：userId + 时间范围
-    const result = await db.collection(COLLECTION)
-      .where(buildUserTimeQuery(userId, todayStart, todayEnd))
+    const user = userResult.data[0];
+    const today = formatDate(new Date());
+    const todayStart = new Date(today);
+
+    const todayRecords = await db.collection(RECORD_COLLECTION)
+      .where({ userId, drinkTime: _.gte(todayStart) })
       .get();
 
-    const todayRecords = result.data;
-    const totalDuration = todayRecords.reduce((sum, r) => sum + (r.duration || 0), 0);
-    const count = todayRecords.length;
+    const count = todayRecords.data.length;
+    
+    let todayFavorGain = 0;
+    for (let i = 0; i < count && todayFavorGain < MAX_DAILY_FAVOR; i++) {
+      const nextGain = todayFavorGain + FAVOR_PER_RECORD;
+      if (nextGain > MAX_DAILY_FAVOR) {
+        todayFavorGain += 1;
+      } else {
+        todayFavorGain += FAVOR_PER_RECORD;
+      }
+    }
+    const remainFavor = Math.max(0, MAX_DAILY_FAVOR - todayFavorGain);
 
     return success({
-      totalDuration,
       count,
-      records: todayRecords
+      todayFavorGain,
+      remainFavor,
+      favorPoint: user.favorPoint,
+      records: todayRecords.data
     });
   } catch (error) {
     console.error('getTodayData error:', error);
     return fail('获取今日数据失败：' + error.message);
-  }
-}
-
-async function getWeekData(req) {
-  try {
-    const { userId } = req.query;
-
-    if (!userId) {
-      return fail('userId不能为空');
-    }
-
-    const now = new Date();
-    const weekData = [];
-
-    // 查询近7天（包含今天）
-    for (let i = 6; i >= 0; i--) {
-      const date = new Date(now);
-      date.setDate(date.getDate() - i);
-
-      const dayStart = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-      const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000 - 1);
-
-      // 查询当天数据
-      const result = await db.collection(COLLECTION)
-        .where(buildUserTimeQuery(userId, dayStart, dayEnd))
-        .field({ duration: true })
-        .get();
-
-      const totalDuration = result.data.reduce((sum, r) => sum + (r.duration || 0), 0);
-
-      weekData.push({
-        date: formatDate(dayStart),
-        duration: totalDuration
-      });
-    }
-
-    return success(weekData);
-  } catch (error) {
-    console.error('getWeekData error:', error);
-    return fail('获取周数据失败：' + error.message);
   }
 }
 
@@ -178,73 +273,109 @@ async function delRecord(req) {
       return fail('userId不能为空');
     }
 
-    // 删除时也要校验 userId，确保只能删除自己的记录
-    const result = await db.collection(COLLECTION)
-      .where({ _id, userId })
-      .remove();
-
-    if (result.deleted === 0) {
-      return fail('未找到该记录或无权删除');
+    const userResult = await db.collection(USERS_COLLECTION).doc(userId).get();
+    if (userResult.data.length === 0) {
+      return fail('用户不存在');
     }
 
-    return success({ deleted: result.deleted });
+    const recordResult = await db.collection(RECORD_COLLECTION).doc(_id).get();
+    if (recordResult.data.length === 0) {
+      return fail('记录不存在');
+    }
+
+    const record = recordResult.data[0];
+    if (record.userId !== userId) {
+      return fail('无权删除他人记录');
+    }
+
+    const result = await db.collection(RECORD_COLLECTION).doc(_id).remove();
+
+    if (result.deleted === 0) {
+      return fail('删除失败');
+    }
+
+    const today = formatDate(new Date());
+    const todayStart = new Date(today);
+
+    const todayRecords = await db.collection(RECORD_COLLECTION)
+      .where({ userId, drinkTime: _.gte(todayStart) })
+      .get();
+
+    const newCount = todayRecords.data.length;
+    let newTodayFavor = 0;
+    for (let i = 0; i < newCount && newTodayFavor < MAX_DAILY_FAVOR; i++) {
+      const nextGain = newTodayFavor + FAVOR_PER_RECORD;
+      if (nextGain > MAX_DAILY_FAVOR) {
+        newTodayFavor += 1;
+      } else {
+        newTodayFavor += FAVOR_PER_RECORD;
+      }
+    }
+
+    return success({
+      deleted: result.deleted,
+      todayFavorGain: newTodayFavor,
+      remainFavor: Math.max(0, MAX_DAILY_FAVOR - newTodayFavor)
+    });
   } catch (error) {
     console.error('delRecord error:', error);
     return fail('删除记录失败：' + error.message);
   }
 }
 
-// ========== 路由入口 ==========
+async function getUserInfo(req) {
+  try {
+    const { userId } = req.query;
+
+    if (!userId) {
+      return fail('userId不能为空');
+    }
+
+    const result = await db.collection(USERS_COLLECTION).doc(userId).get();
+
+    if (result.data.length === 0) {
+      return fail('用户不存在');
+    }
+
+    const user = result.data[0];
+
+    return success({
+      favorPoint: user.favorPoint,
+      username: user.username
+    });
+  } catch (error) {
+    console.error('getUserInfo error:', error);
+    return fail('获取用户信息失败：' + error.message);
+  }
+}
 
 exports.main = async (event, context) => {
-  const action = event.action;
+  const httpPath = event.path || event.httpPath || '';
+  const httpMethod = event.httpMethod || event.method || 'POST';
+  const body = event.body || event.data || {};
+  const queryString = event.queryStringParameters || event.queryString || event.query || {};
 
-  // HTTP 触发方式
-  if (!action) {
-    const httpPath = event.path || event.httpPath || '';
-    const httpMethod = event.httpMethod || event.method || 'POST';
-    const body = event.body || event.data || {};
-    const queryString = event.queryString || event.query || {};
-
-    const req = {
-      body: typeof body === 'string' ? JSON.parse(body) : body || {},
-      query: queryString || {}
-    };
-
-    switch (true) {
-      case httpPath.includes('addRecord') && httpMethod === 'POST':
-        return await addRecord(req);
-      case httpPath.includes('getAllRecord') && httpMethod === 'GET':
-        return await getAllRecord(req);
-      case httpPath.includes('getTodayData') && httpMethod === 'GET':
-        return await getTodayData(req);
-      case httpPath.includes('getWeekData') && httpMethod === 'GET':
-        return await getWeekData(req);
-      case httpPath.includes('delRecord') && httpMethod === 'DELETE':
-        return await delRecord(req);
-      default:
-        return fail('无效的路由或方法');
-    }
-  }
-
-  // Web SDK 调用方式
   const req = {
-    body: event,
-    query: event
+    body: typeof body === 'string' ? JSON.parse(body) : body || {},
+    query: queryString || {}
   };
 
-  switch (action) {
-    case 'addRecord':
+  switch (true) {
+    case httpPath.includes('/register') && httpMethod === 'POST':
+      return await register(req);
+    case httpPath.includes('/login') && httpMethod === 'POST':
+      return await login(req);
+    case httpPath.includes('/addRecord') && httpMethod === 'POST':
       return await addRecord(req);
-    case 'getAllRecord':
+    case httpPath.includes('/getAllRecord') && httpMethod === 'GET':
       return await getAllRecord(req);
-    case 'getTodayData':
+    case httpPath.includes('/getTodayData') && httpMethod === 'GET':
       return await getTodayData(req);
-    case 'getWeekData':
-      return await getWeekData(req);
-    case 'delRecord':
+    case httpPath.includes('/delRecord') && httpMethod === 'DELETE':
       return await delRecord(req);
+    case httpPath.includes('/getUserInfo') && httpMethod === 'GET':
+      return await getUserInfo(req);
     default:
-      return fail('无效的 action');
+      return fail('无效的路由或方法');
   }
 };

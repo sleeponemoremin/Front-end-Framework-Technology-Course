@@ -11,5 +11,11 @@
       "memorySize": 256,
       "envVariables": {}
     }
-  ]
+  ],
+  "hosting": {
+    "root": "./dist",
+    "index": "index.html",
+    "error": "index.html",
+    "ignore": []
+  }
 }
